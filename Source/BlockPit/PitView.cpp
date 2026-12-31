@@ -490,8 +490,11 @@ void FPitView::Draw(UCanvas* Canvas)
 		Text(Canvas, QuitAsk > 0 ? TEXT("Press Circle again to quit") : TEXT("Circle: quit"), Middle, 790, 32, QuitAsk > 0 ? Pink : Cyan, true);
 		Text(Canvas, TEXT("A game by Pibbles     github.com/pibblesdev"), Middle, 880, 32, Orange, true);
 		Text(Canvas, TEXT("v0.1.0-beta.1"), Middle, 925, 24, Quiet, true);
-		Text(Canvas, TEXT("Music: Bogart VGM, Kim Lightyear, The Cynic Project     Fonts: Vernon Adams, The Tilt Project"), Middle, 995, 24, Quiet, true);
-		Text(Canvas, TEXT("Made with Unreal Engine, UnrealProspero and AnyDevKit"), Middle, 1030, 24, Quiet, true);
+		Text(Canvas, TEXT("Music: Bogart VGM, Kim Lightyear, The Cynic Project     Fonts: Vernon Adams, The Tilt Project"), Middle, 968, 22, Quiet, true);
+		Text(Canvas, TEXT("Runs on the PS5 thanks to UnrealProspero and AnyDevKit"), Middle, 995, 22, Quiet, true);
+		// Epic's licence asks for these two lines, word for word.
+		Text(Canvas, TEXT("BlockPit uses Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere."), Middle, 1024, 20, Quiet, true);
+		Text(Canvas, TEXT("Unreal\u00AE Engine, Copyright 1998 \u2013 2026, Epic Games, Inc. All rights reserved."), Middle, 1049, 20, Quiet, true);
 		return;
 	}
 	const TCHAR* Names[] = {TEXT("SCORE"), TEXT("LEVEL"), TEXT("LAYERS"), TEXT("BEST")};

@@ -79,4 +79,8 @@ The code is under the [MIT License](LICENSE). Music and fonts keep their own lic
 
 Written with the help of Claude Code.
 
-Not affiliated with or endorsed by Sony Interactive Entertainment or Epic Games. Unreal is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+Not affiliated with or endorsed by Sony Interactive Entertainment or Epic Games.
+
+BlockPit uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+
+Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
