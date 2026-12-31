@@ -1,0 +1,20 @@
+{
+  "titleId": "PPSA99590",
+  "contentId": "IV0000-PPSA99590_00-ANYDEVKIT0000001",
+  "conceptId": "99590001",
+  "contentVersion": "00.100.000",
+  "masterVersion": "01.00",
+  "applicationCategoryType": 0,
+  "applicationDrmType": "standard",
+  "attribute": 0,
+  "attribute2": 0,
+  "attribute3": 64,
+  "requiredSystemSoftwareVersion": "0x0200000000000000",
+  "sdkVersion": "0x0200000000000000",
+  "localizedParameters": {
+    "defaultLanguage": "en-US",
+    "en-US": {
+      "titleName": "BlockPit"
+    }
+  }
+}

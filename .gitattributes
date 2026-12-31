@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.umap binary
+*.uasset binary
+*.mp3 binary
+*.ttf binary
+*.png binary
+*.jpg binary
+*.patch -text

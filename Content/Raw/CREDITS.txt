@@ -1,0 +1,8 @@
+Music
+  "Chillwave Nightdrive" by Bogart VGM, CC BY 3.0, https://opengameart.org/content/chillwave-nightdrive (loudness evened out)
+  "Cold Night" by Kim Lightyear, CC BY 3.0, https://opengameart.org/content/cold-night (loudness evened out)
+  "Calm Relax 1 (Synthwave 421k)" by The Cynic Project, CC0, https://opengameart.org/content/calm-relax-1-synthwave-421k
+  Licence: https://creativecommons.org/licenses/by/3.0/
+Fonts (SIL Open Font License, see the OFL files)
+  Monoton by Vernon Adams; Tilt Neon by The Tilt Project Authors
+MP3 decoder: dr_mp3 by David Reid (public domain)

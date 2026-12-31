@@ -1,0 +1,187 @@
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Core_UnrealProspero.Build.cs b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Core_UnrealProspero.Build.cs
+index 37a40f9..3f97150 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Core_UnrealProspero.Build.cs
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Core_UnrealProspero.Build.cs
+@@ -4,7 +4,7 @@ public sealed class Core_UnrealProspero : Core
+ {
+     public Core_UnrealProspero(ReadOnlyTargetRules target) : base(target)
+     {
+-        PublicSystemLibraries.AddRange(new[] { "libkernel_sys", "libSceUserService", "libSceSysmodule", "libSceAppContent", "libSceSaveData.native" });
++        PublicSystemLibraries.AddRange(new[] { "libSceUserService", "libSceSysmodule", "libSceAppContent", "libSceSaveData.native" });
+         if (target.Platform == UnrealTargetPlatform.AdkPS5) PublicSystemLibraries.Add("libSceSystemService");
+         AddEngineThirdPartyPrivateStaticDependencies(target, "zlib");
+     }
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/Kernel/Move.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/Kernel/Move.cpp
+index e1c3cec..51ebd22 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/Kernel/Move.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/Kernel/Move.cpp
+@@ -2,7 +2,7 @@
+ #include "UnrealProspero/Kernel/Path.h"
+ #include "UnrealProspero/Kernel/PosixResult.h"
+ #include "UnrealProspero/Kernel/Result.h"
+-#include "prx/libkernel_sys/include/Api.hpp"
++#include "prx/libkernel/include/Api.hpp"
+ #include "prx/libkernel/File/include/File.hpp"
+ 
+ namespace UnrealProspero::Kernel
+@@ -11,10 +11,8 @@ namespace UnrealProspero::Kernel
+     {
+         const Path sourcePath(source);
+         const Path destinationPath(destination);
+-        const int result = linkat_nid_postfix(-100, sourcePath.CStr(), -100, destinationPath.CStr(), 0);
+-        if (result == -1 && errno == EEXIST) return false;
+-        CheckPosixResult(result, "linkat");
+-        CheckResult(sceKernelUnlink(sourcePath.CStr()), "unlink after linkat; destination retained on failure");
++        if (sceKernelCheckReachability(destinationPath.CStr()) == 0) return false;
++        CheckResult(sceKernelRename(sourcePath.CStr(), destinationPath.CStr()), "sceKernelRename");
+         return true;
+     }
+ }
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/SaveData/Mount.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/SaveData/Mount.cpp
+index e926168..a49400d 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/SaveData/Mount.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/SaveData/Mount.cpp
+@@ -21,7 +21,7 @@ namespace UnrealProspero::SaveData
+         case Access::ReadWrite: request.mount_mode = 1; break;
+         case Access::CreateOrOpen:
+             request.blocks = blocks;
+-            request.system_blocks = std::numeric_limits<std::uint64_t>::max();
++            request.system_blocks = 0;
+             request.mount_mode = 32;
+             break;
+         default: throw std::invalid_argument("Invalid SaveData mount access");
+@@ -78,7 +78,7 @@ namespace UnrealProspero::SaveData
+         if (prepared) throw std::logic_error("SaveData transaction is already prepared");
+         SaveDataPrepareParam parameters{};
+         parameters.resource = resource.GetHandle();
+-        parameters.prepare_mode = 2;
++        parameters.prepare_mode = 0;
+         Kernel::CheckResult(sceSaveDataPrepare(&result.mount_point, &parameters), "sceSaveDataPrepare");
+         prepared = true;
+     }
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMemory.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMemory.cpp
+index c4df16d..07adb5d 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMemory.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMemory.cpp
+@@ -1,4 +1,5 @@
+ #include "UnrealProspero/UnrealProsperoPlatformMemory.h"
++#include "UnrealProspero/Kernel/DirectAllocation.h"
+ #include "UnrealProspero/Kernel/MemoryBudget.h"
+ #include "UnrealProspero/Kernel/ProcessMemory.h"
+ #include "UnrealProspero/Kernel/SystemConfiguration.h"
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMisc.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMisc.cpp
+index 100b895..004b2aa 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMisc.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoPlatformMisc.cpp
+@@ -28,11 +28,10 @@ void FUnrealProsperoPlatformMisc::PromptForRemoteDebugging(bool isEnsure)
+ {
+ #if !UE_BUILD_SHIPPING
+     if (!bShouldPromptForRemoteDebugging || (isEnsure && !bPromptForRemoteDebugOnEnsure)) return;
++    throw std::runtime_error("Remote debugger attachment is not implemented");
+ #else
+     static_cast<void>(isEnsure);
+-    return;
+ #endif
+-    throw std::runtime_error("Remote debugger attachment is not implemented");
+ }
+ 
+ void FUnrealProsperoPlatformMisc::MemoryBarrier()
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoRunnableThread.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoRunnableThread.cpp
+index e68830f..9f3982a 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoRunnableThread.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/Core/Private/UnrealProspero/UnrealProsperoRunnableThread.cpp
+@@ -89,6 +89,10 @@ void FUnrealProsperoRunnableThread::run()
+     {
+         Runnable->Run();
+     }
++    catch (const std::exception& error)
++    {
++        UE_LOG(LogCore, Fatal, TEXT("Thread %s failed: %hs"), *ThreadName, error.what());
++    }
+     catch (...)
+     {
+         Runnable->Exit();
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoPlatformFeatures/Private/UnrealProspero/SaveGameSystem.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoPlatformFeatures/Private/UnrealProspero/SaveGameSystem.cpp
+index cb016ad..c759afb 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoPlatformFeatures/Private/UnrealProspero/SaveGameSystem.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoPlatformFeatures/Private/UnrealProspero/SaveGameSystem.cpp
+@@ -30,9 +30,7 @@ namespace UnrealProspero
+         {
+             std::array<uint8, 20> hash{};
+             FSHA1::HashBuffer(name.data(), name.size(), hash.data());
+-            FString encoded = FBase64::Encode(hash.data(), hash.size(), EBase64Mode::UrlSafe);
+-            encoded.RemoveFromEnd(TEXT("="));
+-            return "ue_" + Text::EncodeUtf8(*encoded);
++            return "ue-" + Text::EncodeUtf8(*BytesToHex(hash.data(), 14));
+         }
+ 
+         std::string filePath(const SaveData::Mount& mount)
+@@ -87,7 +85,7 @@ namespace UnrealProspero
+         TArray<FString> found;
+         for (const auto& directory : catalog.List(user))
+         {
+-            if (!directory.starts_with("ue_")) continue;
++            if (!directory.starts_with("ue-")) continue;
+             SaveData::Mount mount(user, directory, 0, resourceSize, SaveData::Mount::Access::ReadOnly);
+             const auto name = SaveData::SlotFile::ReadName(filePath(mount));
+             if (directoryName(name) != directory) throw std::runtime_error("SaveGame directory does not match its slot name");
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Command/GpuFence.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Command/GpuFence.cpp
+index 8673082..5d87732 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Command/GpuFence.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Command/GpuFence.cpp
+@@ -2,6 +2,7 @@
+ #include "Misc/ScopeLock.h"
+ #include "RHICommandList.h"
+ #include <stdexcept>
++#pragma clang diagnostic ignored "-Wunreachable-code"
+ 
+ namespace UnrealProspero::RHI
+ {
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/PixelFormat.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/PixelFormat.cpp
+index f418521..62276ec 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/PixelFormat.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/PixelFormat.cpp
+@@ -42,6 +42,7 @@ namespace UnrealProspero::RHI
+             FormatMapping{PF_R16G16_UINT, TextureFormat::Rg16Uint, std::nullopt},
+             FormatMapping{PF_R32_UINT, TextureFormat::R32Uint, std::nullopt},
+             FormatMapping{PF_R32_SINT, TextureFormat::R32Sint, std::nullopt},
++            FormatMapping{PF_R32G32_UINT, TextureFormat::Rg32Uint, std::nullopt},
+             FormatMapping{PF_R32_FLOAT, TextureFormat::R32Float, std::nullopt},
+             FormatMapping{PF_G16, TextureFormat::R16Unorm, std::nullopt},
+             FormatMapping{PF_G16R16, TextureFormat::Rg16Unorm, std::nullopt},
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureClearValue.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureClearValue.cpp
+index fd0ad7f..b75f7fe 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureClearValue.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureClearValue.cpp
+@@ -132,6 +132,7 @@ namespace UnrealProspero::RHI
+             return result;
+         }
+         if (format == TextureFormat::Rgba32Float || format == TextureFormat::Rgba32Uint) return values;
++        if (format == TextureFormat::Rg32Uint) return {values[0], values[1], values[0], values[1]};
+         if (format == TextureFormat::R32Float || format == TextureFormat::R32Uint || format == TextureFormat::R32Sint) result.fill(values[0]);
+         else if (format == TextureFormat::R16Uint || format == TextureFormat::R16Sint || format == TextureFormat::Rg16Uint || format == TextureFormat::R16Unorm || format == TextureFormat::Rg16Unorm || format == TextureFormat::Rgba16Unorm || format == TextureFormat::Rgba16Float || format == TextureFormat::Rg16Float || format == TextureFormat::R16Float)
+         {
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureFormat.cpp b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureFormat.cpp
+index c8ae87f..d64787b 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureFormat.cpp
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Private/UnrealProspero/RHI/Texture/TextureFormat.cpp
+@@ -33,6 +33,7 @@ namespace UnrealProspero::RHI
+         case TextureFormat::Rg16Uint: return {27, 4, 4 | (5 << 3) | (1 << 9), 1, 1, true};
+         case TextureFormat::R32Uint: return {20, 4, 4 | (1 << 9), 1, 1, true};
+         case TextureFormat::R32Sint: return {21, 4, 4 | (1 << 9), 1, 1, true};
++        case TextureFormat::Rg32Uint: return {62, 8, 4 | (5 << 3) | (1 << 9), 1, 1, true};
+         case TextureFormat::R11G11B10Float: return {36, 4, 0x3ac};
+         case TextureFormat::R32Float: return {22, 4, 4 | (1 << 9)};
+         case TextureFormat::R16Unorm: return {7, 2, 4 | (1 << 9)};
+diff --git a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Public/UnrealProspero/RHI/Texture/TextureFormat.h b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Public/UnrealProspero/RHI/Texture/TextureFormat.h
+index 30e511e..5eca260 100644
+--- a/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Public/UnrealProspero/RHI/Texture/TextureFormat.h
++++ b/Engine/Platforms/UnrealProspero/Source/Runtime/UnrealProsperoRHI/Public/UnrealProspero/RHI/Texture/TextureFormat.h
+@@ -45,6 +45,7 @@ namespace UnrealProspero::RHI
+         Rg16Unorm,
+         R11G11B10Float,
+         Rg16Uint,
++        Rg32Uint,
+         R16Uint,
+         R16Sint,
+         A8Unorm

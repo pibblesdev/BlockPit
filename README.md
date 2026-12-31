@@ -1,0 +1,82 @@
+# BlockPit
+
+A neon 3D block puzzle for the PS5, made with Unreal Engine 5.8. Look down into a pit, turn the falling pieces, fill a layer and it bursts.
+
+It exists as a demo: a small but complete example of a homebrew Unreal Engine app running on a jailbroken PS5, with graphics, controller, rumble, sound and saved scores.
+
+![BlockPit being played](docs/play.jpg)
+
+Tested on firmware 14.23 only.
+
+## Controls
+
+| Button | Does |
+|---|---|
+| D-pad / left stick | Move |
+| Square / Circle | Tip left / right |
+| Triangle | Tip away |
+| L1 / R1 | Spin |
+| Cross | Drop |
+| Right stick | Look around |
+| L2 / R2 | Zoom out / in |
+| Options | Pause (L1 / R1 there change the music) |
+| Circle, twice | Quit, from the title or pause screen |
+
+## Building
+
+There is no ready-made download. You need:
+
+- Unreal Engine 5.8.0 source, from Epic
+- [UnrealProspero](https://github.com/boykopovar/UnrealProspero) (made with commit `f152740`) and [AnyDevKit](https://github.com/boykopovar/AnyDevKit)
+- `port/unrealprospero-14.23.patch`, applied to UnrealProspero before installing it into the engine. Parts of it are open pull requests there ([#3](https://github.com/boykopovar/UnrealProspero/pull/3), [#4](https://github.com/boykopovar/UnrealProspero/pull/4), [#5](https://github.com/boykopovar/UnrealProspero/pull/5)).
+
+Set `deps` in `Build/UnrealProspero/adk.json` to your AnyDevKit dependencies, then:
+
+    Build.bat BlockPit AdkPS5 Shipping -Project=BlockPit.uproject
+    RunUAT.bat BuildCookRun -project=BlockPit.uproject -platform=AdkPS5 -clientconfig=Shipping -skipbuild -cook -stage -pak -skipiostore -package
+
+That is the release build, 225 MB. Use `Development` in both lines for a test build with Unreal's log (351 MB).
+
+Optional, after packaging: `scene/dds.sh` turns the pictures in `Build/HomeScreen` into `pic0.dds`, `pic1.dds` and `pic2.dds` for `sce_sys`.
+
+### Why build Unreal from source?
+
+For most platforms you can download a ready-made editor from Epic's launcher. That won't do here: UnrealProspero adds a new platform to Unreal, and parts of it have to be compiled into the editor and the engine. So you compile the Windows editor once, then the engine for the PS5 once. After that only changed files are compiled again, and a change to the game takes minutes.
+
+### How long it takes
+
+On a 2018 laptop (Intel i7-8850H, 6 cores, 12 threads, 32 GB RAM), 6 files at a time:
+
+| Step | Steps to compile | Time | How often |
+|---|---|---|---|
+| Unreal editor for Windows | about 3,900 | about 3¼ hours (estimate) | once |
+| UnrealProspero and its libraries | 217 | 25 minutes | once |
+| Unreal's engine for the PS5, test build with all plugins | 886 | 36 minutes | once |
+| The same, release build without unused plugins | 587 | 21 minutes | once |
+| The game, after a change to its code | a few | under a minute | every change |
+| Convert and package | | 1 to 6 minutes | every change |
+
+The editor's time is an estimate because we slowed and paused that build when the laptop got too warm. It took 5¼ hours in all, and the estimate is worked out from the stretches that ran at full speed. A newer desktop should be a good deal faster.
+
+## What is where
+
+- `Source/BlockPit/Rules.h`: the game rules, plain C++
+- `Source/BlockPit/Synth.h`: music player and generated sound effects, plain C++
+- `Source/BlockPit/PitView.cpp`: everything you see, and the controller
+- `scene/neon.py`: builds the whole scene from code
+- `tests/`: `rules.sh` and `sound.sh` test the rules and the sound on Linux, without a PS5 or Unreal
+
+## Credits and licences
+
+The code is under the [MIT License](LICENSE). Music and fonts keep their own licences:
+
+- "Chillwave Nightdrive" by [Bogart VGM](https://opengameart.org/content/chillwave-nightdrive), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), loudness evened out
+- "Cold Night" by [Kim Lightyear](https://opengameart.org/content/cold-night), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), loudness evened out
+- "Calm Relax 1" by [The Cynic Project](https://opengameart.org/content/calm-relax-1-synthwave-421k), CC0
+- Fonts Monoton (Vernon Adams) and Tilt Neon (The Tilt Project Authors), SIL Open Font License, texts in `Content/Raw`
+- `dr_mp3` by David Reid, public domain or MIT-0
+- UnrealProspero (the patch), MIT, by boykopovar
+
+Written with the help of Claude Code.
+
+Not affiliated with or endorsed by Sony Interactive Entertainment or Epic Games. Unreal is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
