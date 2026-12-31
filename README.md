@@ -8,6 +8,15 @@ It exists as a demo: a small but complete example of a homebrew Unreal Engine ap
 
 Tested on firmware 14.23 only.
 
+## Download
+
+Get the zip from the [releases page](https://github.com/pibblesdev/BlockPit/releases). You need kstuff and an app loader such as ShadowMountPlus, both supporting your firmware.
+
+1. Unpack the zip and copy the whole `PPSA99590` folder to `/data/homebrew/` on the PS5.
+2. Let ShadowMountPlus find it, then open BlockPit from the home screen.
+
+More help is in `INSTALL.txt` in the zip.
+
 ## Controls
 
 | Button | Does |
@@ -24,7 +33,7 @@ Tested on firmware 14.23 only.
 
 ## Building
 
-There is no ready-made download. You need:
+Only needed if you want to change it. You need:
 
 - Unreal Engine 5.8.0 source, from Epic
 - [UnrealProspero](https://github.com/boykopovar/UnrealProspero) (made with commit `f152740`) and [AnyDevKit](https://github.com/boykopovar/AnyDevKit)
