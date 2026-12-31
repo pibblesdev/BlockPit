@@ -17,6 +17,16 @@ Get the zip from the [releases page](https://github.com/pibblesdev/BlockPit/rele
 
 More help is in `INSTALL.txt` in the zip.
 
+## Modes
+
+Left / right on the title screen. Each keeps its own best score.
+
+| Mode | Pieces |
+|---|---|
+| Flat | Five classics of four cubes: L, T, S, square, straight |
+| Piet Hein | The seven pieces of his Soma cube, three of them not flat |
+| Annoying | Grown at random from three to five cubes, 39 shapes in all |
+
 ## Controls
 
 | Button | Does |
@@ -46,7 +56,7 @@ Set `deps` in `Build/UnrealProspero/adk.json` to your AnyDevKit dependencies, th
 
 That is the release build, 225 MB. Use `Development` in both lines for a test build with Unreal's log (351 MB).
 
-Optional, after packaging: `scene/dds.sh` turns the pictures in `Build/HomeScreen` into `pic0.dds`, `pic1.dds` and `pic2.dds` for `sce_sys`.
+Optional, after packaging: `scene/dds.sh` turns the pictures in `Build/HomeScreen` into `pic0.dds`, `pic1.dds` and `pic2.dds` for `sce_sys`. The release also uses the `param.json` from that folder.
 
 ### Why build Unreal from source?
 

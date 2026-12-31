@@ -57,6 +57,8 @@ namespace
 		C->SetWorldTransform(FTransform(Turn, At, FVector(Size)));
 		if (!C->IsVisible()) C->SetVisibility(true);
 	}
+	const TCHAR* SetNames[Rules::Sets] = {TEXT("FLAT"), TEXT("PIET HEIN"), TEXT("ANNOYING")};
+	const TCHAR* SetHelp[Rules::Sets] = {TEXT("the five classic pieces"), TEXT("the seven pieces of the Soma cube"), TEXT("anything goes, up to five cubes")};
 	void Hide(UStaticMeshComponent* C) { if (C && C->IsVisible()) C->SetVisibility(false); }
 	template <class T> T* Load(const TCHAR* Name)
 	{
@@ -70,8 +72,8 @@ FPitView::~FPitView()
 {
 	// The sound thread may be inside the wave's callback right now, so that stays connected; it keeps its own hold on the synth and the tracks.
 	if (Speaker.IsValid()) Speaker->Stop();
-	if (Saving.IsValid() && !Saving.Get()) Saved = -1;
-	if (bCanSave && Best > FMath::Max(0, Saved)) Save(Slot, Best);        // the last few points
+	if (Saving.IsValid() && !Saving.Get()) Saved.Set = -1;
+	if (bCanSave && Scores != Saved) Save(Slot, Scores);        // the last few points
 }
 
 void FPitView::StartSound()
@@ -89,38 +91,48 @@ void FPitView::StartSound()
 		int16 Buffer[2048];
 		for (int32 Left = Samples; Left > 0; Left -= 2048) { Source->Render(Buffer, 1024); To->QueueAudio(reinterpret_cast<const uint8*>(Buffer), sizeof Buffer); }
 	});
-	Speaker = UGameplayStatics::SpawnSound2D(World.Get(), Wave.Get(), 1, 1, 0, nullptr, true, false);
+	Speaker.Reset(UGameplayStatics::SpawnSound2D(World.Get(), Wave.Get(), 1, 1, 0, nullptr, true, false));
 	PIT_LOG(LogPit, Display, "[BlockPit] sound: %s, tracks %lld %lld %lld bytes", Speaker.IsValid() && Speaker->IsPlaying() ? TEXT("playing") : TEXT("NOT playing"), Tracks[0].Num(), Tracks[1].Num(), Tracks[2].Num());
 }
 
 // Loads the best score once, then saves it whenever it grows. The console's save functions are slow and can throw, so they get their own thread.
 void FPitView::KeepBest(float Seconds)
 {
+	if ((SoundCheck += Seconds) >= 30)
+	{
+		SoundCheck = 0;
+		PIT_LOG(LogPit, Display, "[BlockPit] sound: %s, track %d", Speaker.IsValid() && Speaker->IsPlaying() ? TEXT("playing") : TEXT("NOT playing"), Synth->Playing());
+	}
 	if (Loading.IsValid())
 	{
 		if (!Loading.IsReady()) return;
-		int32 Got = -1; { const auto Result = Loading.Get(); Slot = Result.Key; Got = Result.Value; } Loading = {}; bCanSave = Got >= 0;
-		Saved = FMath::Max(0, Got); Best = FMath::Max(Best, Saved);
-		PIT_LOG(LogPit, Display, "[BlockPit] best score loaded from %s: %d", *Slot, Got);
+		TOptional<FScores> Got; { const auto Result = Loading.Get(); Slot = Result.Key; Got = Result.Value; } Loading = {}; bCanSave = Got.IsSet();
+		if (Got)
+		{
+			Saved = *Got;
+			for (int32 I = 0; I < Rules::Sets; ++I) Scores.Best[I] = FMath::Max(Scores.Best[I], Saved.Best[I]);
+			if (!bChosen && Mode == EMode::Title) { Scores.Set = Saved.Set; if (int32(Set) != Saved.Set) { Set = Rules::Set(Saved.Set); NewGame(EMode::Title); } }
+		}
+		PIT_LOG(LogPit, Display, "[BlockPit] best scores loaded from %s: %d, flat %d, Piet Hein %d, annoying %d, last played %d", *Slot, int32(bCanSave), Saved.Best[0], Saved.Best[1], Saved.Best[2], Saved.Set);
 	}
 	if (Saving.IsValid())
 	{
 		if (!Saving.IsReady()) return;
-		if (!Saving.Get()) { Saved = -1; SaveWait = 20; }
+		if (!Saving.Get()) { Saved.Set = -1; SaveWait = 20; }
 		Saving = {};
 	}
-	if (Mode != EMode::Title) Best = FMath::Max(Best, Game.score);
-	if ((SaveWait -= Seconds) > 0 || !bCanSave || Best <= Saved || Best <= 0) return;
-	Saved = Best; SaveWait = 5;
-	Saving = Async(EAsyncExecution::Thread, [Slot = Slot, Score = Best] { return Save(Slot, Score); });
+	if (Mode != EMode::Title) Best() = FMath::Max(Best(), Game.score);
+	if ((SaveWait -= Seconds) > 0 || !bCanSave || Scores == Saved) return;
+	Saved = Scores; SaveWait = 5;
+	Saving = Async(EAsyncExecution::Thread, [Slot = Slot, What = Scores] { return Save(Slot, What); });
 }
 
-bool FPitView::Save(const FString& Slot, int32 Score)
+bool FPitView::Save(const FString& Slot, const FScores& What)
 {
 	bool bDone = false;
-	try { TArray<uint8> Data; Data.Append(reinterpret_cast<const uint8*>(&Score), sizeof Score); bDone = UGameplayStatics::SaveDataToSlot(Data, Slot, 0); }
+	try { TArray<uint8> Data; Data.Append(reinterpret_cast<const uint8*>(&What), sizeof What); bDone = UGameplayStatics::SaveDataToSlot(Data, Slot, 0); }
 	catch (const std::exception& E) { PIT_LOG(LogPit, Error, "[BlockPit] save failed: %s", UTF8_TO_TCHAR(E.what())); }
-	PIT_LOG(LogPit, Display, "[BlockPit] best score %d saved: %d", Score, bDone);
+	PIT_LOG(LogPit, Display, "[BlockPit] best scores %d, %d, %d saved: %d", What.Best[0], What.Best[1], What.Best[2], bDone);
 	return bDone;
 }
 
@@ -163,7 +175,7 @@ bool FPitView::Start(UWorld* InWorld)
 	Flash.Reset(UMaterialInstanceDynamic::Create(Ghost.Get(), InWorld));
 
 	for (int32 Z = 0; Z < Top; ++Z) for (int32 X = 0; X < W; ++X) for (int32 Y = 0; Y < W; ++Y) Pit[Z][X][Y] = Spawn(Layer[Z % 5].Get(), 1, true);
-	for (int32 I = 0; I < 4; ++I)
+	for (int32 I = 0; I < Rules::Most; ++I)
 	{
 		Falling[I] = Spawn(Piece.Get(), 1, true); Shadow[I] = Spawn(Ghost.Get(), .98f, false);
 		Landed[I] = Spawn(Flash.Get(), 1, false); Next[I] = Spawn(Piece.Get(), .4f, false);
@@ -179,7 +191,7 @@ bool FPitView::Start(UWorld* InWorld)
 	auto MakeFont = [](const TCHAR* Name) { return MakeShared<FStandaloneCompositeFont>(NAME_None, Raw(FString(Name) + TEXT(".ttf")), EFontHinting::Default, EFontLoadingPolicy::LazyLoad); };
 	Letters = MakeFont(TEXT("TiltNeon")); Sign = MakeFont(TEXT("Monoton"));
 	StartSound();
-	Loading = Async(EAsyncExecution::Thread, [Name = FString(bAuto ? TEXT("BlockPitTest") : TEXT("BlockPit"))]() -> TPair<FString, int32>      // tests must not touch the player's score
+	Loading = Async(EAsyncExecution::Thread, [Name = FString(bAuto ? TEXT("BlockPitTest") : TEXT("BlockPit"))]() -> TPair<FString, TOptional<FScores>>      // tests must not touch the player's score
 	{
 #if !PLATFORM_WINDOWS
 		// -BlockPitClean=<folder to keep>: deletes this app's other save folders (leftovers of tests).
@@ -200,13 +212,20 @@ bool FPitView::Start(UWorld* InWorld)
 		// A save that broke halfway can't be read or replaced; then the next name is used.
 		for (const TCHAR* Suffix : {TEXT(""), TEXT("2"), TEXT("3")}) try
 		{
-			TArray<uint8> Data; int32 Score = 0;
-			if (UGameplayStatics::LoadDataFromSlot(Data, Name + Suffix, 0) && Data.Num() == sizeof Score) FMemory::Memcpy(&Score, Data.GetData(), sizeof Score);
-			return {Name + Suffix, FMath::Max(0, Score)};
+			TArray<uint8> Data; FScores Got;
+			if (UGameplayStatics::LoadDataFromSlot(Data, Name + Suffix, 0))
+			{
+				if (Data.Num() == sizeof Got) FMemory::Memcpy(&Got, Data.GetData(), sizeof Got);
+				else if (Data.Num() == sizeof(int32)) FMemory::Memcpy(&Got.Best[0], Data.GetData(), sizeof(int32));        // v0.1.0-beta.1 knew only the flat pieces
+				for (int32& B : Got.Best) B = FMath::Max(0, B);
+				Got.Set = FMath::Clamp(Got.Set, 0, Rules::Sets - 1);
+			}
+			return {Name + Suffix, TOptional<FScores>(Got)};
 		}
 		catch (const std::exception& E) { PIT_LOG(LogPit, Error, "[BlockPit] load of %s failed: %s", *(Name + Suffix), UTF8_TO_TCHAR(E.what())); }
-		return {Name, -1};
+		return {Name, TOptional<FScores>()};
 	});
+	if (int32 Asked = 0; FParse::Value(FCommandLine::Get(), TEXT("BlockPitSet="), Asked)) { Set = Rules::Set(FMath::Clamp(Asked, 0, Rules::Sets - 1)); bChosen = true; }      // -BlockPitSet=0..2: which pieces
 	NewGame(bAuto ? EMode::Play : EMode::Title);
 	PIT_LOG(LogPit, Display, "[BlockPit] game ready: %d lamps, %d sparks", Lamps.Num(), Sparks.Num());
 	return true;
@@ -228,7 +247,8 @@ UStaticMeshComponent* FPitView::Spawn(UMaterialInterface* Material, float Size, 
 
 void FPitView::NewGame(EMode InMode)
 {
-	Game = Rules::Game(FPlatformTime::Cycles() | 1);
+	Game = Rules::Game(FPlatformTime::Cycles() | 1, Set);
+	if (InMode == EMode::Play) Scores.Set = int32(Set);
 	Mode = InMode; PlannedFor = -1; Heading = -1; Clearing = Sinking = OverFor = 0; LandedFor = 1; LevelFor = 9; bFresh = true;
 	ShowPit();
 }
@@ -265,7 +285,14 @@ void FPitView::Tick(float Seconds)
 	QuitAsk = Mode == EMode::Title || Mode == EMode::Paused ? QuitAsk - Seconds : 0;
 	switch (Mode)
 	{
-	case EMode::Title: if (bPressed[Circle]) AskQuit(); if (bPressed[Cross] || bPressed[Options]) { NewGame(EMode::Play); Say(Sound::Cue::Start); } else { Demo(Seconds); Play(Seconds); } break;
+	case EMode::Title:
+		if (bPressed[Circle]) AskQuit();
+		if (bPressed[Left] != bPressed[Right])
+		{
+			Set = Rules::Set((int32(Set) + (bPressed[Right] ? 1 : Rules::Sets - 1)) % Rules::Sets); bChosen = true;
+			Synth->Play(Sound::Cue::Move, 1); NewGame(EMode::Title); break;
+		}
+		if (bPressed[Cross] || bPressed[Options]) { NewGame(EMode::Play); Say(Sound::Cue::Start); } else { Demo(Seconds); Play(Seconds); } break;
 	case EMode::Play:
 		if (bAuto) Demo(Seconds);
 		else if (bPressed[Options]) { Pause(); break; }
@@ -334,10 +361,10 @@ void FPitView::Demo(float Seconds)
 	if (PlannedFor != Game.pieces) { Plan = Game.Best(); PlannedFor = Game.pieces; DemoWait = .25f; return; }
 	Game.events = 0;
 	const bool bTurned = Game.turn.x == Plan.turn.x && Game.turn.y == Plan.turn.y;
-	if (Plan.found && !bTurned && Game.Fits(Game.kind, Plan.turn, Game.pos)) { Game.turn = Plan.turn; DemoWait = .25f; return; }
+	if (Plan.found && !bTurned && Game.Fits(Game.piece, Plan.turn, Game.pos)) { Game.turn = Plan.turn; DemoWait = .25f; return; }
 	const int DX = FMath::Sign(Plan.x - Game.pos.x), DY = FMath::Sign(Plan.y - Game.pos.y);
 	if (Plan.found && ((DX && Game.Move(DX, 0)) || (DY && Game.Move(0, DY)))) return;
-	if (Plan.found && !bTurned && Game.Fits(Game.kind, Plan.turn, Game.pos)) { Game.turn = Plan.turn; return; }
+	if (Plan.found && !bTurned && Game.Fits(Game.piece, Plan.turn, Game.pos)) { Game.turn = Plan.turn; return; }
 	Game.Drop(); DemoWait = .3f; React();
 }
 
@@ -356,7 +383,7 @@ void FPitView::React()
 	if (E & Rules::Over)
 	{
 		if (Mode == EMode::Title) { NewGame(EMode::Title); return; }
-		Best = FMath::Max(Best, Game.score); Mode = EMode::Over; OverFor = 0; Say(Sound::Cue::Over);
+		Best() = FMath::Max(Best(), Game.score); Mode = EMode::Over; OverFor = 0; Say(Sound::Cue::Over);
 		PIT_LOG(LogPit, Display, "[BlockPit] game over: %d points, level %d, %d layers, %d pieces", Game.score, Game.level, Game.layers, Game.pieces);
 	}
 	else if (E & Rules::Cleared) PIT_LOG(LogPit, Display, "[BlockPit] cleared %d, total %d layers, level %d, %d points", int32(Game.full.size()), Game.layers, Game.level, Game.score);
@@ -408,19 +435,19 @@ void FPitView::ShowPiece(float Seconds)
 	const float Fade = FMath::Clamp(LandedFor / .35f, 0.f, 1.f);
 	if (Flash) Flash->SetScalarParameterValue(TEXT("Glow"), 5 * FMath::Square(1 - Fade));
 	const FQuat Spin(FRotator(0, Clock * 40, 0));
-	for (int32 I = 0; I < 4; ++I)
+	FVector Middle = FVector::ZeroVector;
+	for (Cell C : Game.next) Middle += Vec(C) / Game.next.n;
+	for (int32 I = 0; I < Rules::Most; ++I)
 	{
-		const FVector Offset = Vec(Rules::Shapes[Game.kind][I]) * 100;
-		if (bShow)
+		const FVector Offset = Vec(Game.piece[I]) * 100;
+		if (bShow && I < Game.piece.n)
 		{
 			Put(Falling[I].Get(), PiecePlace + PieceTurn.RotateVector(Offset), PieceTurn, 1);
 			if (GhostCells[0] == Game.pos) Hide(Shadow[I].Get()); else Put(Shadow[I].Get(), Place(GhostCells[I]), FQuat::Identity, .98f);
 		}
 		else { Hide(Falling[I].Get()); Hide(Shadow[I].Get()); }
-		if (Fade < 1 && Clearing <= 0) Put(Landed[I].Get(), Place(Game.landed[I]), FQuat::Identity, 1.03f + .12f * Fade); else Hide(Landed[I].Get());
-		FVector Middle = FVector::ZeroVector;
-		for (Cell C : Rules::Shapes[Game.next]) Middle += Vec(C) / 4;
-		Put(Next[I].Get(), NextPlace + Spin.RotateVector((Vec(Rules::Shapes[Game.next][I]) - Middle) * 40), Spin, .4f);
+		if (Fade < 1 && Clearing <= 0 && I < Game.landed.n) Put(Landed[I].Get(), Place(Game.landed[I]), FQuat::Identity, 1.03f + .12f * Fade); else Hide(Landed[I].Get());
+		if (I < Game.next.n) Put(Next[I].Get(), NextPlace + Spin.RotateVector((Vec(Game.next[I]) - Middle) * 40), Spin, .4f); else Hide(Next[I].Get());
 	}
 	if (bShow) for (const FFollower& L : Lamps) if (L.Actor.IsValid()) L.Actor->SetActorLocation(PiecePlace + L.Offset);
 }
@@ -486,10 +513,12 @@ void FPitView::Draw(UCanvas* Canvas)
 		Shade(.35f);
 		Text(Canvas, TEXT("BLOCKPIT"), Middle, 290, 190, Cyan, true, true);
 		if (FMath::Fmod(Clock, 1.2f) < .85f) Text(Canvas, TEXT("Press Cross to play"), Middle, 590, 50, White, true);
-		if (Best > 0) Text(Canvas, TEXT("Best ") + FString::FormatAsNumber(Best), Middle, 690, 40, Orange, true);
-		Text(Canvas, QuitAsk > 0 ? TEXT("Press Circle again to quit") : TEXT("Circle: quit"), Middle, 790, 32, QuitAsk > 0 ? Pink : Cyan, true);
+		Text(Canvas, FString::Printf(TEXT("<   %s   >"), SetNames[int32(Set)]), Middle, 672, 46, Orange, true);
+		Text(Canvas, SetHelp[int32(Set)], Middle, 730, 26, White, true);
+		if (Best() > 0) Text(Canvas, TEXT("Best ") + FString::FormatAsNumber(Best()), Middle, 768, 32, Orange, true);
+		Text(Canvas, QuitAsk > 0 ? TEXT("Press Circle again to quit") : TEXT("Circle: quit"), Middle, 824, 30, QuitAsk > 0 ? Pink : Cyan, true);
 		Text(Canvas, TEXT("A game by Pibbles     github.com/pibblesdev"), Middle, 880, 32, Orange, true);
-		Text(Canvas, TEXT("v0.1.0-beta.1"), Middle, 925, 24, Quiet, true);
+		Text(Canvas, TEXT("v0.1.0-beta.2"), Middle, 925, 24, Quiet, true);
 		Text(Canvas, TEXT("Music: Bogart VGM, Kim Lightyear, The Cynic Project     Fonts: Vernon Adams, The Tilt Project"), Middle, 968, 22, Quiet, true);
 		Text(Canvas, TEXT("Runs on the PS5 thanks to UnrealProspero and AnyDevKit"), Middle, 995, 22, Quiet, true);
 		// Epic's licence asks for these two lines, word for word.
@@ -498,12 +527,13 @@ void FPitView::Draw(UCanvas* Canvas)
 		return;
 	}
 	const TCHAR* Names[] = {TEXT("SCORE"), TEXT("LEVEL"), TEXT("LAYERS"), TEXT("BEST")};
-	const int32 Values[] = {Game.score, Game.level, Game.layers, FMath::Max(Best, Game.score)};
+	const int32 Values[] = {Game.score, Game.level, Game.layers, FMath::Max(Best(), Game.score)};
 	for (int32 I = 0; I < 4; ++I)
 	{
 		Text(Canvas, Names[I], 90, 150 + I * 130, 30, Cyan);
 		Text(Canvas, FString::FormatAsNumber(Values[I]), 90, 183 + I * 130, 58, White);
 	}
+	Text(Canvas, SetNames[int32(Set)], 90, 680, 30, Orange);
 	const FVector At = Canvas->Project(NextPlace + FVector(105, 0, 0));
 	if (At.Z > 0) Text(Canvas, TEXT("NEXT"), At.X * 1080 / Canvas->SizeY, At.Y * 1080 / Canvas->SizeY - 30, 30, Cyan, true);
 	if (LevelFor < 1.6f && Mode == EMode::Play) Text(Canvas, FString::Printf(TEXT("LEVEL %d"), Game.level), Middle, 420 - LevelFor * 40, 110, Orange.CopyWithNewOpacity(FMath::Clamp((1.6f - LevelFor) * 2, 0.f, 1.f)), true);
@@ -516,7 +546,7 @@ void FPitView::Draw(UCanvas* Canvas)
 		for (int32 I = 0; I < 7; ++I) { Text(Canvas, Help[I][0], Middle - 350, 370 + I * 52, 34, White); Text(Canvas, Help[I][1], Middle + 90, 370 + I * 52, 34, Cyan); }
 		Text(Canvas, TEXT("Options: continue     Square: start again     Triangle: title"), Middle, 780, 38, Orange, true);
 		Text(Canvas, QuitAsk > 0 ? TEXT("Press Circle again to quit") : TEXT("Circle: quit"), Middle, 950, 34, QuitAsk > 0 ? Pink : Orange, true);
-		Text(Canvas, TEXT("BlockPit v0.1.0-beta.1     github.com/pibblesdev"), Middle, 1030, 24, Quiet, true);
+		Text(Canvas, TEXT("BlockPit v0.1.0-beta.2     github.com/pibblesdev"), Middle, 1030, 24, Quiet, true);
 		const int32 Track = Synth->Playing();
 		if (Track >= 0) Text(Canvas, FString(TEXT("L1 / R1: change music     Now: ")) + TrackList[Track].Title, Middle, 870, 30, Pink, true);
 	}
@@ -525,7 +555,7 @@ void FPitView::Draw(UCanvas* Canvas)
 		Shade(FMath::Min(.6f, OverFor));
 		Text(Canvas, TEXT("GAME OVER"), Middle, 280, 140, Pink, true, true);
 		Text(Canvas, FString::FormatAsNumber(Game.score) + TEXT(" points"), Middle, 500, 64, White, true);
-		if (Game.score > 0 && Game.score >= Best) Text(Canvas, TEXT("NEW BEST!"), Middle, 580, 46, Cyan, true);
+		if (Game.score > 0 && Game.score >= Best()) Text(Canvas, TEXT("NEW BEST!"), Middle, 580, 46, Cyan, true);
 		if (OverFor > .8f) Text(Canvas, TEXT("Cross: play again     Triangle: title"), Middle, 670, 42, Orange, true);
 	}
 }
