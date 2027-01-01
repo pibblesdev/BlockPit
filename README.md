@@ -68,7 +68,7 @@ For most platforms you can download a ready-made editor from Epic's launcher. Th
 
 ### How long it takes
 
-On a 2018 laptop (Intel i7-8850H, 6 cores, 12 threads, 32 GB RAM), 6 files at a time:
+On a PC from 2018 (Intel i7-8850H, 6 cores, 12 threads, 32 GB RAM), 6 files at a time:
 
 | Step | Steps to compile | Time | How often |
 |---|---|---|---|
@@ -79,7 +79,7 @@ On a 2018 laptop (Intel i7-8850H, 6 cores, 12 threads, 32 GB RAM), 6 files at a 
 | The game, after a change to its code | a few | under a minute | every change |
 | Convert and package | | 1 to 6 minutes | every change |
 
-The editor's time is an estimate because we slowed and paused that build when the laptop got too warm. It took 5¼ hours in all, and the estimate is worked out from the stretches that ran at full speed. A newer desktop should be a good deal faster.
+The editor's time is an estimate because we slowed and paused that build when the PC got too warm. It took 5¼ hours in all, and the estimate is worked out from the stretches that ran at full speed. A newer PC should be a good deal faster.
 
 ## What is where
 
