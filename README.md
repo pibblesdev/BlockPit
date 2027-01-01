@@ -43,16 +43,20 @@ Left / right on the title screen. Each keeps its own best score.
 
 ## Building
 
-Only needed if you want to change it. You need:
+Only needed if you want to change it, or to make your own Unreal game for the PS5.
+
+**Starting from nothing?** [This guide](https://github.com/pibblesdev/UnrealProspero/blob/ps5-14.23/setup/README.md) sets up the whole environment on Windows with WSL, by hand or by letting Claude Code do it, and ends with building BlockPit.
+
+In short, you need:
 
 - Unreal Engine 5.8.0 source, from Epic
-- [UnrealProspero](https://github.com/boykopovar/UnrealProspero) (made with commit `f152740`) and [AnyDevKit](https://github.com/boykopovar/AnyDevKit)
-- `port/unrealprospero-14.23.patch`, applied to UnrealProspero before installing it into the engine. Parts of it are open pull requests there ([#3](https://github.com/boykopovar/UnrealProspero/pull/3), [#4](https://github.com/boykopovar/UnrealProspero/pull/4), [#5](https://github.com/boykopovar/UnrealProspero/pull/5)).
+- UnrealProspero, [branch `ps5-14.23`](https://github.com/pibblesdev/UnrealProspero/tree/ps5-14.23): [the original](https://github.com/boykopovar/UnrealProspero) plus the fixes BlockPit needs. `port/unrealprospero-14.23.patch` has the same fixes for commit `f152740`.
+- [AnyDevKit](https://github.com/boykopovar/AnyDevKit) v0.1.8
 
 Set `deps` in `Build/UnrealProspero/adk.json` to your AnyDevKit dependencies, then:
 
     Build.bat BlockPit AdkPS5 Shipping -Project=BlockPit.uproject
-    RunUAT.bat BuildCookRun -project=BlockPit.uproject -platform=AdkPS5 -clientconfig=Shipping -skipbuild -cook -stage -pak -skipiostore -package
+    RunUAT.bat BuildCookRun -project=BlockPit.uproject -platform=AdkPS5 -clientconfig=Shipping -skipbuild -nocompile -nocompileuat -cook -stage -pak -skipiostore -package "-cmdline=-dpcvars=g.TimeoutForBlockOnRenderFence=15000"
 
 That is the release build, 225 MB. Use `Development` in both lines for a test build with Unreal's log (351 MB).
 

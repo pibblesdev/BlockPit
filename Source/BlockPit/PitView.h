@@ -2,7 +2,9 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Engine/Font.h"
+#include "Engine/StaticMesh.h"
 #include "Components/AudioComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Async/Future.h"
