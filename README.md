@@ -45,7 +45,7 @@ Left / right on the title screen. Each keeps its own best score.
 
 Only needed if you want to change it, or to make your own Unreal game for the PS5.
 
-**Starting from nothing?** [This guide](https://github.com/pibblesdev/UnrealProspero/blob/ps5-14.23/setup/README.md) sets up the whole environment on Windows with WSL, by hand or by letting Claude Code do it, and ends with building BlockPit.
+**Starting from nothing?** [This guide](https://github.com/pibblesdev/UnrealProspero/blob/ps5-14.23/setup/README.md) sets up the whole environment on Windows with WSL, by hand or by letting your agent do it, and ends with building BlockPit.
 
 In short, you need:
 
@@ -99,8 +99,6 @@ The code is under the [MIT License](LICENSE). Music and fonts keep their own lic
 - Fonts Monoton (Vernon Adams) and Tilt Neon (The Tilt Project Authors), SIL Open Font License, texts in `Content/Raw`
 - `dr_mp3` by David Reid, public domain or MIT-0
 - UnrealProspero (the patch), MIT, by boykopovar
-
-Written with the help of Claude Code.
 
 Not affiliated with or endorsed by Sony Interactive Entertainment or Epic Games.
 
